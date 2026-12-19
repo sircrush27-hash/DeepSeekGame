@@ -944,6 +944,7 @@ function startBattle(){
  scontent.style.display='none';
  cv.style.display='block';
  showZoomBox(true);
+  if(window.innerWidth<=700) sideEl.style.display='none';
  const B={units:[],phase:'move',selAbil:null,cur:null,moveTiles:[],tgtTiles:[],over:false};
  S.units.forEach((u,i)=>{
   const st=stats(u);
@@ -1166,6 +1167,7 @@ function endBattle(win){
  S.screen='roster';
  cv.style.display='none';
  showZoomBox(false);
+  sideEl.style.display='';
  scontent.style.display='block';
  let msg=`<div>${win?`Gold +${gold} · JP +${jp} · XP +${xpGain}`:'Your squad was defeated.'}</div>`;
  if(levelUps.length) msg+=`<div class="good" style="margin-top:6px">Level up: ${levelUps.join(', ')}</div>`;
