@@ -8,32 +8,39 @@
 *{box-sizing:border-box}
 body{margin:0;background:#0e1015;color:#e8e8e8;font:14px/1.4 system-ui,sans-serif;-webkit-text-size-adjust:100%}
 #wrap{display:flex;flex-direction:column;height:100vh;height:100dvh}
-#top{display:flex;gap:8px;padding:8px 12px;background:#171a22;border-bottom:1px solid #2a2f3a;align-items:center;flex-wrap:wrap}
+#top{display:flex;gap:6px;padding:8px;background:#171a22;border-bottom:1px solid #2a2f3a;align-items:center;flex-wrap:wrap}
 #top b{color:#ffd166}
 .btn{background:#2a3140;border:1px solid #3d4658;color:#e8e8e8;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:13px;touch-action:manipulation}
 .btn:hover{background:#3a4458}
 .btn:disabled{opacity:.4;cursor:default}
 .btn.sm{padding:5px 9px;font-size:12px}
-.btn.sel{border-color:#ffd166;background:#3a4458}
+.btn.sel{border-color:#ffd166;background:#3a4458;color:#ffd166}
+.btn.battle{background:#3a4d28;border-color:#5a7a3a;color:#c8e6a8;font-weight:600}
+.btn.battle:hover{background:#4a5d38}
+.btn.battle:disabled{opacity:.4}
 #main{flex:1;display:flex;min-height:0}
 #screen{flex:1;overflow:auto;padding:14px;position:relative}
-#cv{display:none;max-width:100%;height:auto;background:#0b0d12;border-radius:8px;touch-action:manipulation}
+#cv{display:none;background:#0b0d12;border-radius:8px;touch-action:manipulation}
 #side{width:320px;background:#12151c;border-left:1px solid #2a2f3a;padding:12px;overflow:auto}
 #hud{padding:8px 12px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:46px}
 .card{background:#171a22;border:1px solid #2a2f3a;border-radius:8px;padding:10px;margin-bottom:10px}
 .card h3{margin:0 0 6px;font-size:14px;color:#ffd166}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;background:#2a3140;color:#9fb3d1}
+.tag.lvl{background:#3a4d28;color:#c8e6a8}
+.tag.job{background:#2f3a52;color:#9fb3d1}
 .good{color:#7bd88f}.bad{color:#ff7b7b}.warn{color:#ffd166}
 .small{font-size:12px;color:#9aa4b2}
 .jobcard{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border:1px solid #2a2f3a;border-radius:6px;margin-bottom:4px;background:#171a22;cursor:pointer}
 .jobcard.sel{border-color:#ffd166}
 .jobcard .nm{font-weight:600}
 .tier{margin:10px 0 4px;color:#8fa3c0;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.xpbar{background:#0e1015;height:4px;border-radius:2px;overflow:hidden;margin-top:4px;border:1px solid #2a2f3a}
+.xpfill{background:#5a7a3a;height:100%}
 @media (max-width:700px){
   #main{flex-direction:column}
   #side{width:100%;border-left:none;border-top:1px solid #2a2f3a;max-height:40vh}
-  #top{padding:6px 8px;gap:6px}
+  #top{padding:6px;gap:4px}
   .btn{padding:8px 12px;font-size:13px}
   .btn.sm{padding:6px 10px;font-size:12px}
   #screen{padding:8px}
@@ -43,14 +50,13 @@ body{margin:0;background:#0e1015;color:#e8e8e8;font:14px/1.4 system-ui,sans-seri
 <body>
 <div id="wrap">
   <div id="top">
-    <b>TACTICS DEMO</b>
+    <b>TACTICS</b>
     <span id="gold">Gold: 0</span>
-    <span class="small" id="hint"></span>
     <div style="flex:1"></div>
-    <button class="btn" onclick="show('roster')">Squad</button>
-    <button class="btn" onclick="show('jobs')">Jobs</button>
-    <button class="btn" onclick="show('shop')">Shop</button>
-    <button class="btn" onclick="startBattle()">Battle</button>
+    <button id="tab-roster" class="btn" onclick="show('roster')">Squad</button>
+    <button id="tab-jobs" class="btn" onclick="show('jobs')">Jobs</button>
+    <button id="tab-shop" class="btn" onclick="show('shop')">Shop</button>
+    <button class="btn battle" onclick="startBattle()">⚔ Battle</button>
   </div>
   <div id="main">
     <div id="screen">
@@ -68,7 +74,6 @@ const scontent=document.getElementById('scontent');
 const sideEl=document.getElementById('side');
 const hudEl=document.getElementById('hud');
 const goldEl=document.getElementById('gold');
-const hintEl=document.getElementById('hint');
 
 let OX=500, OY=60, SCALE=1;
 
@@ -76,6 +81,8 @@ const BASE={hp:70,mp:30,atk:20,def:15,spd:10,mag:15};
 const STATKEYS=['hp','mp','atk','def','spd','mag'];
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 const NAMES=['Kael','Mira','Toven','Sera','Dorn','Lyra','Ferro','Nyx','Pell','Rue','Jax','Wren'];
+const XP_PER_WIN=150;
+const XP_PER_LEVEL=150;
 
 const JOBS=[
 {id:'squire',n:'Squire',t:1,req:{},cost:0,g:[1.1,.8,1.1,1.1,1.0,.8],mv:4},
@@ -210,7 +217,7 @@ const ABIL=id=>ABILITIES.find(a=>a.id===id);
 const ITEM=id=>ITEMS.find(i=>i.id===id);
 
 function mkUnit(name,job){
- return {name,job,jobs:[job],jpPool:150,jpByJob:{[job]:0},learned:[],weapon:null,armor:null};
+ return {name,job,jobs:[job],jpPool:150,jpByJob:{[job]:0},learned:[],weapon:null,armor:null,level:1,xp:0};
 }
 
 const S={
@@ -223,10 +230,37 @@ const S={
  battles:0
 };
 
+function saveGame(){
+ try{
+  localStorage.setItem('tactics_save_v1',JSON.stringify({
+   gold:S.gold,units:S.units,battles:S.battles
+  }));
+ }catch(e){}
+}
+function loadGame(){
+ try{
+  const d=JSON.parse(localStorage.getItem('tactics_save_v1')||'null');
+  if(d&&d.units&&d.units.length){
+   S.gold=d.gold;S.battles=d.battles||0;
+   S.units=d.units.map(u=>({...mkUnit(u.name,u.job),...u}));
+   return true;
+  }
+ }catch(e){}
+ return false;
+}
+function resetSave(){
+ if(!confirm('Erase all progress?')) return;
+ try{localStorage.removeItem('tactics_save_v1');}catch(e){}
+ S.gold=600;S.battles=0;S.sel=0;S.jsel=null;
+ S.units=[mkUnit('Rook','squire'),mkUnit('Vela','arcanist'),mkUnit('Bram','scout')];
+ show('roster');
+}
+
 function stats(u){
  const j=JOB(u.job);
  const st={};
- STATKEYS.forEach((k,i)=>st[k]=BASE[k]*j.g[i]);
+ const lvlMult=1+(u.level-1)*0.08;
+ STATKEYS.forEach((k,i)=>st[k]=BASE[k]*j.g[i]*lvlMult);
  for(const id of u.learned){
   const a=ABIL(id);
   if(a.k==='p'&&a.e.t==='stat') st[a.e.s]*=a.e.m;
@@ -239,6 +273,19 @@ function stats(u){
  STATKEYS.forEach(k=>st[k]=Math.round(st[k]));
  st.mv=j.mv;
  return st;
+}
+
+function xpForNext(u){return u.level*XP_PER_LEVEL;}
+
+function gainXP(u,amount){
+ u.xp+=amount;
+ let leveled=false;
+ while(u.xp>=xpForNext(u)){
+  u.xp-=xpForNext(u);
+  u.level++;
+  leveled=true;
+ }
+ return leveled;
 }
 
 function canUnlock(u,j){
@@ -254,6 +301,7 @@ function unlock(id){
  if(canUnlock(u,j)!=='ok') return;
  u.jpPool-=j.cost;
  u.jobs.push(id);
+ saveGame();
  renderJobs();
 }
 function learn(id){
@@ -261,12 +309,14 @@ function learn(id){
  if(!u.jobs.includes(a.j)||u.learned.includes(id)||u.jpPool<a.jp) return;
  u.jpPool-=a.jp;
  u.learned.push(id);
+ saveGame();
  renderJobs();
 }
 function setJob(id){
  const u=S.units[S.sel];
  if(!u.jobs.includes(id)) return;
  u.job=id;
+ saveGame();
  renderJobs();
 }
 
@@ -276,9 +326,10 @@ function recruit(){
  const t1=['squire','arcanist','scout','acolyte','brawler'];
  const avail=NAMES.filter(n=>!S.units.some(u=>u.name===n));
  const name=avail.length?avail[Math.floor(Math.random()*avail.length)]:'Recruit'+S.units.length;
- const u=mkUnit(name, t1[Math.floor(Math.random()*t1.length)]);
+ const u=mkUnit(name,t1[Math.floor(Math.random()*t1.length)]);
  u.jpPool=100;
  S.units.push(u);
+ saveGame();
  show('roster');
 }
 
@@ -289,33 +340,64 @@ function desc(a){
  return '';
 }
 
+function updateTabs(){
+ document.getElementById('tab-roster').classList.toggle('sel',S.screen==='roster');
+ document.getElementById('tab-jobs').classList.toggle('sel',S.screen==='jobs');
+ document.getElementById('tab-shop').classList.toggle('sel',S.screen==='shop');
+}
+
 function show(name){
+ S.screen=name;
  if(name==='roster') renderRoster();
  else if(name==='jobs') renderJobs();
  else if(name==='shop') renderShop();
+ updateTabs();
 }
 
 function renderRoster(){
- S.screen='roster';
- hintEl.textContent='Squad';
  goldEl.textContent='Gold: '+S.gold;
- let h=`<div class="card"><h3>Squad (${S.units.length}/5)</h3>
-   <button class="btn" ${S.gold<300||S.units.length>=5?'disabled':''} onclick="recruit()">Recruit a unit — 300 Gold</button>
-   <div class="small" style="margin-top:6px">New units start as a random Tier 1 job with 100 JP.${S.units.length>=5?' Max squad size reached.':''}</div>
+ let h=`<div class="card">
+   <div class="row" style="justify-content:space-between">
+     <h3 style="margin:0">Squad (${S.units.length}/5)</h3>
+     <button class="btn battle" onclick="startBattle()">⚔ Start Battle</button>
+   </div>
+   <div class="small" style="margin-top:6px">Battles won: ${S.battles}</div>
  </div>`;
- h+='<div class="card"><h3>How to play</h3><div class="small">Click Battle to fight. On your turn, click a blue tile to move, then pick an ability and click a red tile to act. Win battles for Gold and JP. Spend JP in Jobs to unlock new classes and abilities. Buy gear in Shop. Melee attacks cannot cross a 2+ tier cliff — use the ramps. The four height-4 towers are unreachable on foot.</div></div>';
  S.units.forEach((u,i)=>{
   const st=stats(u);
   const j=JOB(u.job);
+  const xpn=xpForNext(u);
+  const xpp=Math.min(100,Math.round(100*u.xp/xpn));
   h+=`<div class="card">
-   <div class="row"><h3>${u.name}</h3><span class="tag">${j.n}</span>
-   <button class="btn sm" onclick="S.sel=${i};S.jsel=null;show('jobs')">Jobs</button>
-   <button class="btn sm" onclick="S.sel=${i};show('shop')">Shop</button></div>
-   <div class="small">HP ${st.hp} · MP ${st.mp} · ATK ${st.atk} · DEF ${st.def} · SPD ${st.spd} · MAG ${st.mag} · MOV ${st.mv}</div>
+   <div class="row" style="justify-content:space-between">
+     <h3 style="margin:0">${u.name}</h3>
+     <div class="row">
+       <button class="btn sm" onclick="S.sel=${i};S.jsel=null;show('jobs')">Jobs</button>
+       <button class="btn sm" onclick="S.sel=${i};show('shop')">Shop</button>
+     </div>
+   </div>
+   <div class="row" style="margin-top:4px">
+     <span class="tag lvl">Lv ${u.level}</span>
+     <span class="tag job">${j.n}</span>
+     <span class="small">${u.xp}/${xpn} XP</span>
+   </div>
+   <div class="xpbar"><div class="xpfill" style="width:${xpp}%"></div></div>
+   <div class="small" style="margin-top:6px">HP ${st.hp} · MP ${st.mp} · ATK ${st.atk} · DEF ${st.def} · SPD ${st.spd} · MAG ${st.mag} · MOV ${st.mv}</div>
    <div class="small">JP pool: <b>${u.jpPool}</b> · Jobs: ${u.jobs.map(id=>JOB(id).n).join(', ')}</div>
    <div class="small">Abilities: ${u.learned.map(id=>ABIL(id).n).join(', ')||'—'}</div>
   </div>`;
  });
+ h+=`<div class="card">
+   <button class="btn" ${S.gold<300||S.units.length>=5?'disabled':''} onclick="recruit()">Recruit a unit — 300 Gold</button>
+   <div class="small" style="margin-top:6px">${S.units.length>=5?'Max squad size reached.':'New units start at Lv 1 with 100 JP.'}</div>
+ </div>`;
+ h+=`<div class="card">
+   <h3>How to play</h3>
+   <div class="small">Tap ⚔ Start Battle to fight. On your turn tap a blue diamond to move, then pick an ability and tap a red diamond to attack. Win for gold, JP, and XP. Spend JP in Jobs to unlock classes & abilities. Buy gear in Shop. Melee can't cross a 2+ tier cliff — use the ramps. The 4 tall towers are only reachable by Jump.</div>
+ </div>`;
+ h+=`<div class="card">
+   <button class="btn sm" onclick="resetSave()">Reset save</button>
+ </div>`;
  scontent.innerHTML=h;
  scontent.style.display='block';
  cv.style.display='none';
@@ -324,15 +406,12 @@ function renderRoster(){
 }
 
 function renderJobs(){
- S.screen='jobs';
- hintEl.textContent='Job tree';
- goldEl.textContent='Gold: '+S.gold;
  const u=S.units[S.sel];
  if(!S.jsel) S.jsel=u.job;
  let h=`<div class="row" style="margin-bottom:8px">
   <button class="btn sm" onclick="S.sel=(S.sel+S.units.length-1)%S.units.length;S.jsel=null;renderJobs()">◀</button>
-  <b>${u.name}</b> <span class="tag">${JOB(u.job).n}</span>
-  <span class="small">JP pool: ${u.jpPool}</span>
+  <b>${u.name}</b> <span class="tag lvl">Lv ${u.level}</span> <span class="tag job">${JOB(u.job).n}</span>
+  <span class="small">JP: ${u.jpPool}</span>
   <button class="btn sm" onclick="S.sel=(S.sel+1)%S.units.length;S.jsel=null;renderJobs()">▶</button>
  </div>`;
  for(const t of [1,2,3]){
@@ -358,7 +437,7 @@ function renderJobs(){
 function renderJobDetail(){
  const u=S.units[S.sel];
  const j=JOB(S.jsel);
- if(!j){ sideEl.innerHTML='<div class="small">Select a job.</div>'; return; }
+ if(!j){sideEl.innerHTML='<div class="small">Select a job.</div>';return;}
  const own=u.jobs.includes(j.id);
  let h=`<div class="card"><h3>${j.n}</h3>
   <div class="small">Tier ${j.t} · Move ${j.mv} · Cost ${j.cost} JP</div>
@@ -385,13 +464,11 @@ function renderJobDetail(){
 }
 
 function renderShop(){
- S.screen='shop';
- hintEl.textContent='Shop';
- goldEl.textContent='Gold: '+S.gold;
  const u=S.units[S.sel];
  let h=`<div class="row" style="margin-bottom:8px">
   <button class="btn sm" onclick="S.sel=(S.sel+S.units.length-1)%S.units.length;renderShop()">◀</button>
-  <b>${u.name}</b> <span class="small">Gold: ${S.gold}</span>
+  <b>${u.name}</b> <span class="tag lvl">Lv ${u.level}</span> <span class="tag job">${JOB(u.job).n}</span>
+  <span class="small">Gold: ${S.gold}</span>
   <button class="btn sm" onclick="S.sel=(S.sel+1)%S.units.length;renderShop()">▶</button>
  </div>`;
  h+='<div class="tier">Weapons</div>';
@@ -424,20 +501,20 @@ function buy(id){
  if(S.gold<it.cost) return;
  S.gold-=it.cost;
  if(it.s==='w') u.weapon=id; else u.armor=id;
+ saveGame();
  renderShop();
 }
 
 function fitCanvas(){
  const dpr=window.devicePixelRatio||1;
  const host=document.getElementById('screen').clientWidth-16;
- const cssW=Math.max(300,Math.min(host,1100));
+ const cssW=Math.max(280,Math.min(host,1100));
  const cssH=Math.max(240,Math.round(cssW*0.62));
  cv.width=Math.round(cssW*dpr);
  cv.height=Math.round(cssH*dpr);
  cv.style.width=cssW+'px';
  cv.style.height=cssH+'px';
- const sceneW=1000;
- const sceneH=570;
+ const sceneW=920, sceneH=530;
  SCALE=Math.min(cssW/sceneW, cssH/sceneH)*0.98;
  OX=sceneW/2;
  OY=60;
@@ -447,12 +524,16 @@ window.addEventListener('resize',fitCanvas);
 
 function startBattle(){
  if(S.battle) return;
+ S.screen='battle';
+ updateTabs();
+ scontent.style.display='none';
+ cv.style.display='block';
  fitCanvas();
  const B={units:[],phase:'move',selAbil:null,cur:null,moveTiles:[],tgtTiles:[],over:false};
  S.units.forEach((u,i)=>{
   const st=stats(u);
   B.units.push({
-   ref:u,name:u.name,team:'player',job:u.job,
+   ref:u,name:u.name,team:'player',job:u.job,level:u.level,
    x:3+i*2, y:13,
    hp:st.hp,mhp:st.hp,mp:st.mp,mmp:st.mp,
    st:st,abil:['attack',...u.learned.filter(id=>ABIL(id).k==='a')],
@@ -467,17 +548,14 @@ function startBattle(){
   STATKEYS.forEach((k,ii)=>st[k]=Math.round(BASE[k]*j.g[ii]*scale));
   st.mv=j.mv;
   B.units.push({
-   name:n,team:'enemy',job,x:3+i*2,y:2,hp:st.hp,mhp:st.hp,mp:st.mp,mmp:st.mp,
+   name:n,team:'enemy',job,level:1,x:3+i*2,y:2,
+   hp:st.hp,mhp:st.hp,mp:st.mp,mmp:st.mp,
    st,abil:['attack',...ABILITIES.filter(a=>a.j===job&&a.k==='a').map(a=>a.id)],
    ct:0,alive:true
   });
  });
  S.battle=B;
- S.screen='battle';
- hintEl.textContent='Battle';
  goldEl.textContent='Gold: '+S.gold;
- scontent.style.display='none';
- cv.style.display='block';
  nextTurn();
 }
 
@@ -504,10 +582,10 @@ function nextTurn(){
   B.phase='move';
   B.moveTiles=moveRange(u);
   B.tgtTiles=[];
-  draw(); renderHud(); renderBattleSide();
+  draw();renderHud();renderBattleSide();
  } else {
   B.phase='enemy';
-  draw(); renderHud(); renderBattleSide();
+  draw();renderHud();renderBattleSide();
   setTimeout(()=>enemyTurn(u),500);
  }
 }
@@ -522,7 +600,7 @@ function endTurn(){
 
 function moveRange(u){
  const B=S.battle;
- const dist={}; dist[u.x+','+u.y]=0;
+ const dist={};dist[u.x+','+u.y]=0;
  const q=[{x:u.x,y:u.y}];
  const out=[];
  while(q.length){
@@ -530,7 +608,7 @@ function moveRange(u){
   const d=dist[c.x+','+c.y];
   if(d>=u.st.mv) continue;
   for(const [dx,dy] of DIRS){
-   const nx=c.x+dx, ny=c.y+dy;
+   const nx=c.x+dx,ny=c.y+dy;
    if(nx<0||ny<0||nx>=MW||ny>=MH) continue;
    const key=nx+','+ny;
    if(key in dist) continue;
@@ -545,13 +623,13 @@ function moveRange(u){
 }
 
 function meleeBlocked(u,a,x,y){
- return a.r[1]===1 && Math.abs(hAt(u.x,u.y)-hAt(x,y))>=2;
+ return a.r[1]===1&&Math.abs(hAt(u.x,u.y)-hAt(x,y))>=2;
 }
 
 function pickAbil(id){
  const B=S.battle;
  if(!B||(B.phase!=='act'&&B.phase!=='target')) return;
- const u=B.cur; const a=ABIL(id);
+ const u=B.cur;const a=ABIL(id);
  if(u.mp<a.mp) return;
  B.selAbil=id;
  B.phase='target';
@@ -569,7 +647,7 @@ function pickAbil(id){
    if(has) B.tgtTiles.push({x,y});
   }
  }
- draw(); renderHud();
+ draw();renderHud();
 }
 
 function skipMove(){
@@ -577,11 +655,11 @@ function skipMove(){
  if(!B||B.phase!=='move') return;
  B.phase='act';
  B.moveTiles=[];
- draw(); renderHud();
+ draw();renderHud();
 }
 
 function resolveAbility(u,aid,t){
- const B=S.battle; const a=ABIL(aid);
+ const B=S.battle;const a=ABIL(aid);
  if(u.mp<a.mp) return;
  u.mp-=a.mp;
  B.phase='resolving';
@@ -595,14 +673,14 @@ function resolveAbility(u,aid,t){
  }
  for(const tg of targets) applyEffect(u,a,tg);
  B.selAbil=null;B.tgtTiles=[];
- draw(); renderHud(); renderBattleSide();
+ draw();renderHud();renderBattleSide();
  setTimeout(endTurn,400);
 }
 
 function applyEffect(src,a,tg){
  if(a.e.t==='dmg'){
   let raw=src.st[a.e.s]*a.e.m*1.5;
-  const hs=hAt(src.x,src.y), ht=hAt(tg.x,tg.y);
+  const hs=hAt(src.x,src.y),ht=hAt(tg.x,tg.y);
   if(hs>ht) raw*=1.15; else if(hs<ht) raw*=0.85;
   const dmg=Math.max(1,Math.round(raw-tg.st.def*0.6));
   tg.hp-=dmg;
@@ -640,7 +718,7 @@ function enemyTurn(u){
   if(v>bestV){bestV=v;bestA=a;}
  }
  if(bestA){u.mp-=bestA.mp;applyEffect(u,bestA,near);}
- draw(); renderHud(); renderBattleSide();
+ draw();renderHud();renderBattleSide();
  setTimeout(endTurn,400);
 }
 
@@ -650,55 +728,62 @@ function endBattle(win){
  B.over=true;
  const gold=win?400:50;
  const jp=win?150:20;
+ const xpGain=win?XP_PER_WIN:0;
  S.gold+=gold;
+ let levelUps=[];
  if(win){
   S.battles++;
   S.units.forEach(u=>{
    u.jpPool+=jp;
    u.jpByJob[u.job]=(u.jpByJob[u.job]||0)+jp;
+   if(gainXP(u,xpGain)) levelUps.push(u.name);
   });
  }
+ saveGame();
  S.battle=null;
+ S.screen='roster';
  cv.style.display='none';
  scontent.style.display='block';
- scontent.innerHTML=`<div class="card"><h3>${win?'Victory!':'Defeat'}</h3>
-  <div>${win?`Gold +${gold}. Each unit gained +${jp} JP.`:'Your squad was defeated.'}</div>
-  <br><button class="btn" onclick="show('roster')">Return to squad</button></div>`;
+ let msg=`<div>${win?`Gold +${gold} · JP +${jp} · XP +${xpGain}`:'Your squad was defeated.'}</div>`;
+ if(levelUps.length) msg+=`<div class="good" style="margin-top:6px">Level up: ${levelUps.join(', ')}</div>`;
+ scontent.innerHTML=`<div class="card"><h3>${win?'Victory!':'Defeat'}</h3>${msg}
+  <br><button class="btn battle" onclick="startBattle()">⚔ Fight again</button>
+  <button class="btn" onclick="show('roster')">Back to squad</button></div>`;
  hudEl.innerHTML='';
  sideEl.innerHTML='';
  goldEl.textContent='Gold: '+S.gold;
- hintEl.textContent=win?'Victory':'Defeat';
+ updateTabs();
 }
 
-function tilePos(x,y,h){ return {sx:(x-y)*32, sy:(x+y)*16-h*12}; }
+function tilePos(x,y,h){return {sx:(x-y)*32,sy:(x+y)*16-h*12};}
 
 function drawTile(x,y){
  const hh2=hAt(x,y);
  const h=Math.min(4,hh2);
  const p=tilePos(x,y,hh2);
- const cx=p.sx+OX, cy=p.sy+OY;
- const w=32, hh=16;
+ const cx=p.sx+OX,cy=p.sy+OY;
+ const w=32,hh=16;
  ctx.beginPath();
- ctx.moveTo(cx,cy-hh); ctx.lineTo(cx+w,cy); ctx.lineTo(cx,cy+hh); ctx.lineTo(cx-w,cy); ctx.closePath();
- ctx.fillStyle=TOPC[h]; ctx.fill();
- ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=1; ctx.stroke();
+ ctx.moveTo(cx,cy-hh);ctx.lineTo(cx+w,cy);ctx.lineTo(cx,cy+hh);ctx.lineTo(cx-w,cy);ctx.closePath();
+ ctx.fillStyle=TOPC[h];ctx.fill();
+ ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;ctx.stroke();
  if(hh2>0){
   const drop=12*hh2;
   ctx.beginPath();
-  ctx.moveTo(cx-w,cy); ctx.lineTo(cx,cy+hh); ctx.lineTo(cx,cy+hh+drop); ctx.lineTo(cx-w,cy+drop); ctx.closePath();
-  ctx.fillStyle=SIDEC[h]; ctx.fill(); ctx.stroke();
+  ctx.moveTo(cx-w,cy);ctx.lineTo(cx,cy+hh);ctx.lineTo(cx,cy+hh+drop);ctx.lineTo(cx-w,cy+drop);ctx.closePath();
+  ctx.fillStyle=SIDEC[h];ctx.fill();ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(cx,cy+hh); ctx.lineTo(cx+w,cy); ctx.lineTo(cx+w,cy+drop); ctx.lineTo(cx,cy+hh+drop); ctx.closePath();
-  ctx.fillStyle=SIDEC[h]; ctx.fill(); ctx.stroke();
+  ctx.moveTo(cx,cy+hh);ctx.lineTo(cx+w,cy);ctx.lineTo(cx+w,cy+drop);ctx.lineTo(cx,cy+hh+drop);ctx.closePath();
+  ctx.fillStyle=SIDEC[h];ctx.fill();ctx.stroke();
  }
 }
 
 function drawDiamond(x,y,fill,stroke){
  const h=hAt(x,y);
  const p=tilePos(x,y,h);
- const cx=p.sx+OX, cy=p.sy+OY;
+ const cx=p.sx+OX,cy=p.sy+OY;
  ctx.beginPath();
- ctx.moveTo(cx,cy-16); ctx.lineTo(cx+32,cy); ctx.lineTo(cx,cy+16); ctx.lineTo(cx-32,cy); ctx.closePath();
+ ctx.moveTo(cx,cy-16);ctx.lineTo(cx+32,cy);ctx.lineTo(cx,cy+16);ctx.lineTo(cx-32,cy);ctx.closePath();
  if(fill){ctx.fillStyle=fill;ctx.fill();}
  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
 }
@@ -706,18 +791,18 @@ function drawDiamond(x,y,fill,stroke){
 function drawUnit(u){
  const h=hAt(u.x,u.y);
  const p=tilePos(u.x,u.y,h);
- const cx=p.sx+OX, cy=p.sy+OY;
+ const cx=p.sx+OX,cy=p.sy+OY;
  ctx.fillStyle='rgba(0,0,0,.35)';
- ctx.beginPath(); ctx.ellipse(cx,cy,13,6,0,0,Math.PI*2); ctx.fill();
+ ctx.beginPath();ctx.ellipse(cx,cy,13,6,0,0,Math.PI*2);ctx.fill();
  const col=u.team==='player'?'#4ea1ff':'#ff5c5c';
  ctx.fillStyle=col;
  ctx.fillRect(cx-7,cy-26,14,22);
- ctx.beginPath(); ctx.arc(cx,cy-32,7,0,Math.PI*2); ctx.fill();
+ ctx.beginPath();ctx.arc(cx,cy-32,7,0,Math.PI*2);ctx.fill();
  const bw=28;
- ctx.fillStyle='#000'; ctx.fillRect(cx-bw/2,cy-46,bw,4);
+ ctx.fillStyle='#000';ctx.fillRect(cx-bw/2,cy-46,bw,4);
  ctx.fillStyle=u.team==='player'?'#7bd88f':'#ff9f43';
  ctx.fillRect(cx-bw/2,cy-46,bw*Math.max(0,u.hp/u.mhp),4);
- ctx.fillStyle='#fff'; ctx.font='10px system-ui'; ctx.textAlign='center';
+ ctx.fillStyle='#fff';ctx.font='10px system-ui';ctx.textAlign='center';
  ctx.fillText(u.name,cx,cy-50);
 }
 
@@ -726,7 +811,7 @@ function draw(){
  if(!B) return;
  const dpr=window.devicePixelRatio||1;
  ctx.setTransform(dpr*SCALE,0,0,dpr*SCALE,0,0);
- const W=cv.width/(dpr*SCALE), H=cv.height/(dpr*SCALE);
+ const W=cv.width/(dpr*SCALE),H=cv.height/(dpr*SCALE);
  ctx.fillStyle='#0b0d12';
  ctx.fillRect(0,0,W,H);
  const tiles=[];
@@ -742,11 +827,11 @@ function draw(){
 }
 
 function screenToTile(mx,my){
- const rx=mx/SCALE, ry=my/SCALE;
+ const rx=mx/SCALE,ry=my/SCALE;
  for(let y=MH-1;y>=0;y--)for(let x=MW-1;x>=0;x--){
   const h=hAt(x,y);
   const p=tilePos(x,y,h);
-  const cx=p.sx+OX, cy=p.sy+OY;
+  const cx=p.sx+OX,cy=p.sy+OY;
   if(Math.abs(rx-cx)/32+Math.abs(ry-cy)/16<=1) return {x,y};
  }
  return null;
@@ -780,7 +865,7 @@ function renderHud(){
  if(!B){hudEl.innerHTML='';return;}
  const u=B.cur;
  if(!u){hudEl.innerHTML='';return;}
- let h=`<b>${u.name}</b> <span class="tag">${JOB(u.job).n}</span>
+ let h=`<b>${u.name}</b> <span class="tag job">${JOB(u.job).n}</span>
   <span class="small">HP ${u.hp}/${u.mhp} · MP ${u.mp}/${u.mmp} · ${B.phase}</span>`;
  if(u.team==='player'){
   if(B.phase==='act'||B.phase==='target'){
@@ -804,13 +889,14 @@ function renderBattleSide(){
  for(const u of B.units.filter(x=>x.alive)){
   h+=`<div class="row" style="justify-content:space-between;margin-bottom:4px">
    <span class="${u.team==='player'?'good':'bad'}">${u.name}</span>
-   <span class="small">HP ${u.hp}/${u.mhp} · MP ${u.mp}</span>
+   <span class="small">Lv ${u.level} · ${JOB(u.job).n} · HP ${u.hp}/${u.mhp}</span>
   </div>`;
  }
  h+='</div>';
  sideEl.innerHTML=h;
 }
 
+loadGame();
 fitCanvas();
 show('roster');
 </script>
