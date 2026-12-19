@@ -754,7 +754,7 @@ function drawTurnOrder(){
    if(t<bt){bt=t;best=c;}
   }
   for(const c of clones) c.ct+=c.spd*bt;
-  ctNums.push(Math.max(0, Math.round(100-best.ct)));
+  ctNums.push(Math.max(1, Math.round(bt*10)));
   best.ct-=100;
  }
 
