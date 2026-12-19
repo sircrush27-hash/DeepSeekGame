@@ -1216,6 +1216,28 @@ function renderBattleSide(){
 
 loadGame();
 show('roster');
+
+// self-check
+setTimeout(()=>{
+ const missing=[];
+ if(typeof startBattle==='undefined')missing.push('startBattle');
+ if(typeof draw==='undefined')missing.push('draw');
+ if(typeof drawTile==='undefined')missing.push('drawTile');
+ if(typeof drawTurnOrder==='undefined')missing.push('drawTurnOrder');
+ if(typeof resizeCanvas==='undefined')missing.push('resizeCanvas');
+ if(typeof initView==='undefined')missing.push('initView');
+ if(typeof fitView==='undefined')missing.push('fitView');
+ if(typeof tilePos==='undefined')missing.push('tilePos');
+ if(typeof nextTurn==='undefined')missing.push('nextTurn');
+ if(typeof renderHud==='undefined')missing.push('renderHud');
+ if(typeof renderBattleSide==='undefined')missing.push('renderBattleSide');
+ if(typeof moveRange==='undefined')missing.push('moveRange');
+ if(typeof stats==='undefined')missing.push('stats');
+ if(typeof renderRoster==='undefined')missing.push('renderRoster');
+ if(missing.length){
+  document.body.innerHTML='<div style="padding:20px;font-family:monospace;color:#fff;background:#300">MISSING FUNCTIONS:<br><br>'+missing.join('<br>')+'</div>';
+ }
+},100);
 </script>
 </body>
 </html>
