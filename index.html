@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Tactics Demo</title>
 <style>
 *{box-sizing:border-box}
@@ -20,9 +20,44 @@ body{margin:0;background:#0e1015;color:#e8e8e8;font:14px/1.4 system-ui,sans-seri
 .btn.battle:disabled{opacity:.4}
 #main{flex:1;display:flex;min-height:0}
 #screen{flex:1;overflow:auto;padding:14px;position:relative}
-#cv{display:none;background:#0b0d12;border-radius:8px;touch-action:manipulation}
+#cv{display:none;background:#0b0d12;border-radius:8px;touch-action:none}
+#zoombox{position:absolute;top:20px;right:20px;z-index:10;display:none;gap:6px;flex-direction:column}
 #side{width:320px;background:#12151c;border-left:1px solid #2a2f3a;padding:12px;overflow:auto}
-#hud{padding:8px 12px;background:#12151c;border-top:1px solid #2a2f3a;display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:46px}
+
+/* HUD: command bar at bottom, raised off phone nav area */
+#hud{
+  padding:10px 12px;
+  padding-bottom:calc(30px + env(safe-area-inset-bottom, 0px));
+  background:#12151c;
+  border-top:2px solid #3d4658;
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  align-items:center;
+  min-height:56px;
+}
+#hud .btn{
+  border-width:2px;
+  font-weight:600;
+  font-size:14px;
+  padding:10px 14px;
+}
+#hud .btn.sm{
+  padding:10px 14px;
+  font-size:14px;
+  font-weight:700;
+  border-width:2px;
+  min-width:64px;
+  text-align:center;
+}
+#hud .btn.sel{
+  background:#5a4830;
+  border-color:#ffd166;
+  color:#ffd166;
+  box-shadow:0 0 12px rgba(255,209,102,.5);
+  text-shadow:0 0 4px rgba(255,209,102,.4);
+}
+
 .card{background:#171a22;border:1px solid #2a2f3a;border-radius:8px;padding:10px;margin-bottom:10px}
 .card h3{margin:0 0 6px;font-size:14px;color:#ffd166}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -37,13 +72,13 @@ body{margin:0;background:#0e1015;color:#e8e8e8;font:14px/1.4 system-ui,sans-seri
 .tier{margin:10px 0 4px;color:#8fa3c0;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
 .xpbar{background:#0e1015;height:4px;border-radius:2px;overflow:hidden;margin-top:4px;border:1px solid #2a2f3a}
 .xpfill{background:#5a7a3a;height:100%}
+
 @media (max-width:700px){
   #main{flex-direction:column}
   #side{width:100%;border-left:none;border-top:1px solid #2a2f3a;max-height:40vh}
   #top{padding:6px;gap:4px}
-  .btn{padding:8px 12px;font-size:13px}
-  .btn.sm{padding:6px 10px;font-size:12px}
   #screen{padding:8px}
+  #zoombox{top:14px;right:14px}
 }
 </style>
 </head>
@@ -62,6 +97,11 @@ body{margin:0;background:#0e1015;color:#e8e8e8;font:14px/1.4 system-ui,sans-seri
     <div id="screen">
       <div id="scontent"></div>
       <canvas id="cv" width="900" height="640"></canvas>
+      <div id="zoombox">
+        <button class="btn sm" onclick="zoomBy(1.3)">＋</button>
+        <button class="btn sm" onclick="zoomBy(0.77)">－</button>
+        <button class="btn sm" onclick="fitView()">Fit</button>
+      </div>
     </div>
     <div id="side"></div>
   </div>
@@ -74,8 +114,9 @@ const scontent=document.getElementById('scontent');
 const sideEl=document.getElementById('side');
 const hudEl=document.getElementById('hud');
 const goldEl=document.getElementById('gold');
+const zoomBox=document.getElementById('zoombox');
 
-let OX=500, OY=60, SCALE=1;
+const cam={scale:1,x:0,y:0};
 
 const BASE={hp:70,mp:30,atk:20,def:15,spd:10,mag:15};
 const STATKEYS=['hp','mp','atk','def','spd','mag'];
@@ -206,10 +247,10 @@ const MAP=[
 "000000000000000",
 "000000000000000"
 ];
-const MW=15, MH=15;
+const MW=15,MH=15;
 const hAt=(x,y)=>+MAP[y][x];
 
-const TOPC =['#26402f','#2e4f39','#386043','#4a7a52','#6ea066'];
+const TOPC=['#26402f','#2e4f39','#386043','#4a7a52','#6ea066'];
 const SIDEC=['#16261b','#1c3024','#23392a','#2c4632','#38553e'];
 
 const JOB=id=>JOBS.find(j=>j.id===id);
@@ -223,19 +264,11 @@ function mkUnit(name,job){
 const S={
  gold:600,
  units:[mkUnit('Rook','squire'),mkUnit('Vela','arcanist'),mkUnit('Bram','scout')],
- sel:0,
- jsel:null,
- screen:'roster',
- battle:null,
- battles:0
+ sel:0,jsel:null,screen:'roster',battle:null,battles:0
 };
 
 function saveGame(){
- try{
-  localStorage.setItem('tactics_save_v1',JSON.stringify({
-   gold:S.gold,units:S.units,battles:S.battles
-  }));
- }catch(e){}
+ try{localStorage.setItem('tactics_save_v1',JSON.stringify({gold:S.gold,units:S.units,battles:S.battles}));}catch(e){}
 }
 function loadGame(){
  try{
@@ -274,17 +307,11 @@ function stats(u){
  st.mv=j.mv;
  return st;
 }
-
 function xpForNext(u){return u.level*XP_PER_LEVEL;}
-
 function gainXP(u,amount){
  u.xp+=amount;
  let leveled=false;
- while(u.xp>=xpForNext(u)){
-  u.xp-=xpForNext(u);
-  u.level++;
-  leveled=true;
- }
+ while(u.xp>=xpForNext(u)){u.xp-=xpForNext(u);u.level++;leveled=true;}
  return leveled;
 }
 
@@ -299,25 +326,17 @@ function canUnlock(u,j){
 function unlock(id){
  const u=S.units[S.sel];const j=JOB(id);
  if(canUnlock(u,j)!=='ok') return;
- u.jpPool-=j.cost;
- u.jobs.push(id);
- saveGame();
- renderJobs();
+ u.jpPool-=j.cost;u.jobs.push(id);saveGame();renderJobs();
 }
 function learn(id){
  const u=S.units[S.sel];const a=ABIL(id);
  if(!u.jobs.includes(a.j)||u.learned.includes(id)||u.jpPool<a.jp) return;
- u.jpPool-=a.jp;
- u.learned.push(id);
- saveGame();
- renderJobs();
+ u.jpPool-=a.jp;u.learned.push(id);saveGame();renderJobs();
 }
 function setJob(id){
  const u=S.units[S.sel];
  if(!u.jobs.includes(id)) return;
- u.job=id;
- saveGame();
- renderJobs();
+ u.job=id;saveGame();renderJobs();
 }
 
 function recruit(){
@@ -327,10 +346,7 @@ function recruit(){
  const avail=NAMES.filter(n=>!S.units.some(u=>u.name===n));
  const name=avail.length?avail[Math.floor(Math.random()*avail.length)]:'Recruit'+S.units.length;
  const u=mkUnit(name,t1[Math.floor(Math.random()*t1.length)]);
- u.jpPool=100;
- S.units.push(u);
- saveGame();
- show('roster');
+ u.jpPool=100;S.units.push(u);saveGame();show('roster');
 }
 
 function desc(a){
@@ -345,8 +361,10 @@ function updateTabs(){
  document.getElementById('tab-jobs').classList.toggle('sel',S.screen==='jobs');
  document.getElementById('tab-shop').classList.toggle('sel',S.screen==='shop');
 }
+function showZoomBox(v){zoomBox.style.display=v?'flex':'none';}
 
 function show(name){
+ showZoomBox(false);
  S.screen=name;
  if(name==='roster') renderRoster();
  else if(name==='jobs') renderJobs();
@@ -393,512 +411,11 @@ function renderRoster(){
  </div>`;
  h+=`<div class="card">
    <h3>How to play</h3>
-   <div class="small">Tap ⚔ Start Battle to fight. On your turn tap a blue diamond to move, then pick an ability and tap a red diamond to attack. Win for gold, JP, and XP. Spend JP in Jobs to unlock classes & abilities. Buy gear in Shop. Melee can't cross a 2+ tier cliff — use the ramps. The 4 tall towers are only reachable by Jump.</div>
+   <div class="small">Tap ⚔ Start Battle. On your turn tap a blue tile to move, then pick an ability and tap a red tile to attack. <b>Pinch</b> to zoom, <b>drag</b> to pan, or use ＋ / － / Fit. Turn order is shown bottom-left of the map. Melee can't cross a 2+ tier cliff.</div>
  </div>`;
- h+=`<div class="card">
-   <button class="btn sm" onclick="resetSave()">Reset save</button>
- </div>`;
+ h+=`<div class="card"><button class="btn sm" onclick="resetSave()">Reset save</button></div>`;
  scontent.innerHTML=h;
  scontent.style.display='block';
  cv.style.display='none';
  sideEl.innerHTML='';
- hudEl.innerHTML='';
-}
-
-function renderJobs(){
- const u=S.units[S.sel];
- if(!S.jsel) S.jsel=u.job;
- let h=`<div class="row" style="margin-bottom:8px">
-  <button class="btn sm" onclick="S.sel=(S.sel+S.units.length-1)%S.units.length;S.jsel=null;renderJobs()">◀</button>
-  <b>${u.name}</b> <span class="tag lvl">Lv ${u.level}</span> <span class="tag job">${JOB(u.job).n}</span>
-  <span class="small">JP: ${u.jpPool}</span>
-  <button class="btn sm" onclick="S.sel=(S.sel+1)%S.units.length;S.jsel=null;renderJobs()">▶</button>
- </div>`;
- for(const t of [1,2,3]){
-  h+=`<div class="tier">Tier ${t}</div>`;
-  for(const j of JOBS.filter(x=>x.t===t)){
-   const own=u.jobs.includes(j.id);
-   const ok=canUnlock(u,j);
-   const reqTxt=Object.entries(j.req).map(([k,v])=>`${JOB(k).n} ${v}`).join(', ')||'none';
-   h+=`<div class="jobcard ${S.jsel===j.id?'sel':''}" onclick="S.jsel='${j.id}';renderJobs()">
-    <div><div class="nm">${j.n} ${own?'<span class="good">✓</span>':''}</div>
-    <div class="small">req: ${reqTxt} · cost ${j.cost} JP</div></div>
-    <div class="small ${ok==='ok'?'good':ok==='owned'?'':'bad'}">${ok==='owned'?'owned':ok==='ok'?'unlockable':ok==='jp'?'need JP':'need prereq'}</div>
-   </div>`;
-  }
- }
- scontent.innerHTML=h;
- scontent.style.display='block';
- cv.style.display='none';
- renderJobDetail();
- hudEl.innerHTML='';
-}
-
-function renderJobDetail(){
- const u=S.units[S.sel];
- const j=JOB(S.jsel);
- if(!j){sideEl.innerHTML='<div class="small">Select a job.</div>';return;}
- const own=u.jobs.includes(j.id);
- let h=`<div class="card"><h3>${j.n}</h3>
-  <div class="small">Tier ${j.t} · Move ${j.mv} · Cost ${j.cost} JP</div>
-  <div class="small">Growth: HP×${j.g[0]} MP×${j.g[1]} ATK×${j.g[2]} DEF×${j.g[3]} SPD×${j.g[4]} MAG×${j.g[5]}</div>
-  <div class="small">Requires: ${Object.entries(j.req).map(([k,v])=>`${JOB(k).n} ${v} JP`).join(', ')||'none'}</div>`;
- if(own){
-  h+=`<br><button class="btn" ${u.job===j.id?'disabled':''} onclick="setJob('${j.id}')">${u.job===j.id?'Current job':'Switch to this job'}</button>`;
- } else {
-  const ok=canUnlock(u,j);
-  h+=`<br><button class="btn" ${ok==='ok'?'':'disabled'} onclick="unlock('${j.id}')">Unlock (${j.cost} JP)</button>`;
- }
- h+='</div><div class="card"><h3>Abilities</h3>';
- for(const a of ABILITIES.filter(x=>x.j===j.id)){
-  const learned=u.learned.includes(a.id);
-  const can=own&&!learned&&u.jpPool>=a.jp;
-  h+=`<div class="row" style="justify-content:space-between;margin-bottom:6px">
-   <div><b>${a.n}</b> <span class="tag">${a.k==='p'?'passive':'action'}</span>
-   <div class="small">${desc(a)}</div></div>
-   ${learned?'<span class="good">learned</span>':`<button class="btn sm" ${can?'':'disabled'} onclick="learn('${a.id}')">${a.jp} JP</button>`}
-  </div>`;
- }
- h+='</div>';
- sideEl.innerHTML=h;
-}
-
-function renderShop(){
- const u=S.units[S.sel];
- let h=`<div class="row" style="margin-bottom:8px">
-  <button class="btn sm" onclick="S.sel=(S.sel+S.units.length-1)%S.units.length;renderShop()">◀</button>
-  <b>${u.name}</b> <span class="tag lvl">Lv ${u.level}</span> <span class="tag job">${JOB(u.job).n}</span>
-  <span class="small">Gold: ${S.gold}</span>
-  <button class="btn sm" onclick="S.sel=(S.sel+1)%S.units.length;renderShop()">▶</button>
- </div>`;
- h+='<div class="tier">Weapons</div>';
- for(const it of ITEMS.filter(x=>x.s==='w')){
-  const eq=u.weapon===it.id;
-  h+=`<div class="jobcard"><div><div class="nm">${it.n}</div><div class="small">${statTxt(it)}</div></div>
-   <button class="btn sm" ${S.gold<it.cost||eq?'disabled':''} onclick="buy('${it.id}')">${eq?'equipped':it.cost+' g'}</button></div>`;
- }
- h+='<div class="tier">Armor</div>';
- for(const it of ITEMS.filter(x=>x.s==='a')){
-  const eq=u.armor===it.id;
-  h+=`<div class="jobcard"><div><div class="nm">${it.n}</div><div class="small">${statTxt(it)}</div></div>
-   <button class="btn sm" ${S.gold<it.cost||eq?'disabled':''} onclick="buy('${it.id}')">${eq?'equipped':it.cost+' g'}</button></div>`;
- }
- scontent.innerHTML=h;
- scontent.style.display='block';
- cv.style.display='none';
- sideEl.innerHTML='';
- hudEl.innerHTML='';
-}
-
-function statTxt(it){
- const parts=[];
- for(const k of STATKEYS) if(it[k]) parts.push(`${k.toUpperCase()} +${it[k]}`);
- return parts.join(' · ');
-}
-
-function buy(id){
- const u=S.units[S.sel];const it=ITEM(id);
- if(S.gold<it.cost) return;
- S.gold-=it.cost;
- if(it.s==='w') u.weapon=id; else u.armor=id;
- saveGame();
- renderShop();
-}
-
-function fitCanvas(){
- const dpr=window.devicePixelRatio||1;
- const host=document.getElementById('screen').clientWidth-16;
- const cssW=Math.max(280,Math.min(host,1100));
- const cssH=Math.max(240,Math.round(cssW*0.62));
- cv.width=Math.round(cssW*dpr);
- cv.height=Math.round(cssH*dpr);
- cv.style.width=cssW+'px';
- cv.style.height=cssH+'px';
- const sceneW=920, sceneH=530;
- SCALE=Math.min(cssW/sceneW, cssH/sceneH)*0.98;
- OX=sceneW/2;
- OY=60;
- if(S.battle) draw();
-}
-window.addEventListener('resize',fitCanvas);
-
-function startBattle(){
- if(S.battle) return;
- S.screen='battle';
- updateTabs();
- scontent.style.display='none';
- cv.style.display='block';
- fitCanvas();
- const B={units:[],phase:'move',selAbil:null,cur:null,moveTiles:[],tgtTiles:[],over:false};
- S.units.forEach((u,i)=>{
-  const st=stats(u);
-  B.units.push({
-   ref:u,name:u.name,team:'player',job:u.job,level:u.level,
-   x:3+i*2, y:13,
-   hp:st.hp,mhp:st.hp,mp:st.mp,mmp:st.mp,
-   st:st,abil:['attack',...u.learned.filter(id=>ABIL(id).k==='a')],
-   ct:0,alive:true
-  });
- });
- const scale=1+0.15*S.battles;
- const eDefs=[['Bandit','squire'],['Acolyte','arcanist'],['Scout','scout']];
- eDefs.forEach(([n,job],i)=>{
-  const j=JOB(job);
-  const st={};
-  STATKEYS.forEach((k,ii)=>st[k]=Math.round(BASE[k]*j.g[ii]*scale));
-  st.mv=j.mv;
-  B.units.push({
-   name:n,team:'enemy',job,level:1,x:3+i*2,y:2,
-   hp:st.hp,mhp:st.hp,mp:st.mp,mmp:st.mp,
-   st,abil:['attack',...ABILITIES.filter(a=>a.j===job&&a.k==='a').map(a=>a.id)],
-   ct:0,alive:true
-  });
- });
- S.battle=B;
- goldEl.textContent='Gold: '+S.gold;
- nextTurn();
-}
-
-function nextActor(B){
- const alive=B.units.filter(u=>u.alive);
- let best=alive[0],bt=(100-alive[0].ct)/alive[0].st.spd;
- for(const u of alive){
-  const t=(100-u.ct)/u.st.spd;
-  if(t<bt){bt=t;best=u;}
- }
- for(const u of alive) u.ct+=u.st.spd*bt;
- return best;
-}
-
-function nextTurn(){
- const B=S.battle;
- if(!B||B.over) return;
- if(!B.units.some(u=>u.alive&&u.team==='enemy')) return endBattle(true);
- if(!B.units.some(u=>u.alive&&u.team==='player')) return endBattle(false);
- const u=nextActor(B);
- B.cur=u;
- B.selAbil=null;
- if(u.team==='player'){
-  B.phase='move';
-  B.moveTiles=moveRange(u);
-  B.tgtTiles=[];
-  draw();renderHud();renderBattleSide();
- } else {
-  B.phase='enemy';
-  draw();renderHud();renderBattleSide();
-  setTimeout(()=>enemyTurn(u),500);
- }
-}
-
-function endTurn(){
- const B=S.battle;
- if(!B||B.over) return;
- B.cur.ct-=100;
- B.moveTiles=[];B.tgtTiles=[];B.selAbil=null;
- nextTurn();
-}
-
-function moveRange(u){
- const B=S.battle;
- const dist={};dist[u.x+','+u.y]=0;
- const q=[{x:u.x,y:u.y}];
- const out=[];
- while(q.length){
-  const c=q.shift();
-  const d=dist[c.x+','+c.y];
-  if(d>=u.st.mv) continue;
-  for(const [dx,dy] of DIRS){
-   const nx=c.x+dx,ny=c.y+dy;
-   if(nx<0||ny<0||nx>=MW||ny>=MH) continue;
-   const key=nx+','+ny;
-   if(key in dist) continue;
-   if(Math.abs(hAt(nx,ny)-hAt(c.x,c.y))>1) continue;
-   if(B.units.some(x=>x.alive&&x.x===nx&&x.y===ny)) continue;
-   dist[key]=d+1;
-   q.push({x:nx,y:ny});
-   out.push({x:nx,y:ny});
-  }
- }
- return out;
-}
-
-function meleeBlocked(u,a,x,y){
- return a.r[1]===1&&Math.abs(hAt(u.x,u.y)-hAt(x,y))>=2;
-}
-
-function pickAbil(id){
- const B=S.battle;
- if(!B||(B.phase!=='act'&&B.phase!=='target')) return;
- const u=B.cur;const a=ABIL(id);
- if(u.mp<a.mp) return;
- B.selAbil=id;
- B.phase='target';
- B.tgtTiles=[];
- const team=a.t==='e'?(u.team==='player'?'enemy':'player'):u.team;
- for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
-  const d=Math.abs(x-u.x)+Math.abs(y-u.y);
-  if(d<a.r[0]||d>a.r[1]) continue;
-  if(meleeBlocked(u,a,x,y)) continue;
-  if(a.a>0){
-   const has=B.units.some(t=>t.alive&&t.team===team&&Math.abs(t.x-x)+Math.abs(t.y-y)<=a.a);
-   if(has) B.tgtTiles.push({x,y});
-  } else {
-   const has=B.units.some(t=>t.alive&&t.team===team&&t.x===x&&t.y===y);
-   if(has) B.tgtTiles.push({x,y});
-  }
- }
- draw();renderHud();
-}
-
-function skipMove(){
- const B=S.battle;
- if(!B||B.phase!=='move') return;
- B.phase='act';
- B.moveTiles=[];
- draw();renderHud();
-}
-
-function resolveAbility(u,aid,t){
- const B=S.battle;const a=ABIL(aid);
- if(u.mp<a.mp) return;
- u.mp-=a.mp;
- B.phase='resolving';
- const team=a.t==='e'?(u.team==='player'?'enemy':'player'):u.team;
- let targets=[];
- if(a.a>0){
-  targets=B.units.filter(x=>x.alive&&x.team===team&&Math.abs(x.x-t.x)+Math.abs(x.y-t.y)<=a.a);
- } else {
-  const unit=B.units.find(x=>x.alive&&x.x===t.x&&x.y===t.y);
-  if(unit&&unit.team===team) targets=[unit];
- }
- for(const tg of targets) applyEffect(u,a,tg);
- B.selAbil=null;B.tgtTiles=[];
- draw();renderHud();renderBattleSide();
- setTimeout(endTurn,400);
-}
-
-function applyEffect(src,a,tg){
- if(a.e.t==='dmg'){
-  let raw=src.st[a.e.s]*a.e.m*1.5;
-  const hs=hAt(src.x,src.y),ht=hAt(tg.x,tg.y);
-  if(hs>ht) raw*=1.15; else if(hs<ht) raw*=0.85;
-  const dmg=Math.max(1,Math.round(raw-tg.st.def*0.6));
-  tg.hp-=dmg;
-  if(tg.hp<=0){tg.hp=0;tg.alive=false;}
- } else if(a.e.t==='heal'){
-  const heal=Math.round(src.st[a.e.s]*a.e.m*1.5);
-  tg.hp=Math.min(tg.mhp,tg.hp+heal);
- }
-}
-
-function enemyTurn(u){
- const B=S.battle;
- if(!B||B.over) return;
- const players=B.units.filter(x=>x.alive&&x.team==='player');
- if(!players.length) return endTurn();
- let near=players[0],nd=999;
- for(const t of players){
-  const d=Math.abs(t.x-u.x)+Math.abs(t.y-u.y);
-  if(d<nd){nd=d;near=t;}
- }
- const tiles=moveRange(u);
- let best=null,bd=999;
- for(const t of tiles){
-  const d=Math.abs(t.x-near.x)+Math.abs(t.y-near.y);
-  if(d<bd){bd=d;best=t;}
- }
- if(best&&bd<nd){u.x=best.x;u.y=best.y;}
- let bestA=null,bestV=0;
- for(const id of u.abil){
-  const a=ABIL(id);
-  const d=Math.abs(near.x-u.x)+Math.abs(near.y-u.y);
-  if(d<a.r[0]||d>a.r[1]||u.mp<a.mp) continue;
-  if(meleeBlocked(u,a,near.x,near.y)) continue;
-  const v=a.e.m*(a.e.s==='mag'?u.st.mag:u.st.atk);
-  if(v>bestV){bestV=v;bestA=a;}
- }
- if(bestA){u.mp-=bestA.mp;applyEffect(u,bestA,near);}
- draw();renderHud();renderBattleSide();
- setTimeout(endTurn,400);
-}
-
-function endBattle(win){
- const B=S.battle;
- if(!B) return;
- B.over=true;
- const gold=win?400:50;
- const jp=win?150:20;
- const xpGain=win?XP_PER_WIN:0;
- S.gold+=gold;
- let levelUps=[];
- if(win){
-  S.battles++;
-  S.units.forEach(u=>{
-   u.jpPool+=jp;
-   u.jpByJob[u.job]=(u.jpByJob[u.job]||0)+jp;
-   if(gainXP(u,xpGain)) levelUps.push(u.name);
-  });
- }
- saveGame();
- S.battle=null;
- S.screen='roster';
- cv.style.display='none';
- scontent.style.display='block';
- let msg=`<div>${win?`Gold +${gold} · JP +${jp} · XP +${xpGain}`:'Your squad was defeated.'}</div>`;
- if(levelUps.length) msg+=`<div class="good" style="margin-top:6px">Level up: ${levelUps.join(', ')}</div>`;
- scontent.innerHTML=`<div class="card"><h3>${win?'Victory!':'Defeat'}</h3>${msg}
-  <br><button class="btn battle" onclick="startBattle()">⚔ Fight again</button>
-  <button class="btn" onclick="show('roster')">Back to squad</button></div>`;
- hudEl.innerHTML='';
- sideEl.innerHTML='';
- goldEl.textContent='Gold: '+S.gold;
- updateTabs();
-}
-
-function tilePos(x,y,h){return {sx:(x-y)*32,sy:(x+y)*16-h*12};}
-
-function drawTile(x,y){
- const hh2=hAt(x,y);
- const h=Math.min(4,hh2);
- const p=tilePos(x,y,hh2);
- const cx=p.sx+OX,cy=p.sy+OY;
- const w=32,hh=16;
- ctx.beginPath();
- ctx.moveTo(cx,cy-hh);ctx.lineTo(cx+w,cy);ctx.lineTo(cx,cy+hh);ctx.lineTo(cx-w,cy);ctx.closePath();
- ctx.fillStyle=TOPC[h];ctx.fill();
- ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;ctx.stroke();
- if(hh2>0){
-  const drop=12*hh2;
-  ctx.beginPath();
-  ctx.moveTo(cx-w,cy);ctx.lineTo(cx,cy+hh);ctx.lineTo(cx,cy+hh+drop);ctx.lineTo(cx-w,cy+drop);ctx.closePath();
-  ctx.fillStyle=SIDEC[h];ctx.fill();ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx,cy+hh);ctx.lineTo(cx+w,cy);ctx.lineTo(cx+w,cy+drop);ctx.lineTo(cx,cy+hh+drop);ctx.closePath();
-  ctx.fillStyle=SIDEC[h];ctx.fill();ctx.stroke();
- }
-}
-
-function drawDiamond(x,y,fill,stroke){
- const h=hAt(x,y);
- const p=tilePos(x,y,h);
- const cx=p.sx+OX,cy=p.sy+OY;
- ctx.beginPath();
- ctx.moveTo(cx,cy-16);ctx.lineTo(cx+32,cy);ctx.lineTo(cx,cy+16);ctx.lineTo(cx-32,cy);ctx.closePath();
- if(fill){ctx.fillStyle=fill;ctx.fill();}
- if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
-}
-
-function drawUnit(u){
- const h=hAt(u.x,u.y);
- const p=tilePos(u.x,u.y,h);
- const cx=p.sx+OX,cy=p.sy+OY;
- ctx.fillStyle='rgba(0,0,0,.35)';
- ctx.beginPath();ctx.ellipse(cx,cy,13,6,0,0,Math.PI*2);ctx.fill();
- const col=u.team==='player'?'#4ea1ff':'#ff5c5c';
- ctx.fillStyle=col;
- ctx.fillRect(cx-7,cy-26,14,22);
- ctx.beginPath();ctx.arc(cx,cy-32,7,0,Math.PI*2);ctx.fill();
- const bw=28;
- ctx.fillStyle='#000';ctx.fillRect(cx-bw/2,cy-46,bw,4);
- ctx.fillStyle=u.team==='player'?'#7bd88f':'#ff9f43';
- ctx.fillRect(cx-bw/2,cy-46,bw*Math.max(0,u.hp/u.mhp),4);
- ctx.fillStyle='#fff';ctx.font='10px system-ui';ctx.textAlign='center';
- ctx.fillText(u.name,cx,cy-50);
-}
-
-function draw(){
- const B=S.battle;
- if(!B) return;
- const dpr=window.devicePixelRatio||1;
- ctx.setTransform(dpr*SCALE,0,0,dpr*SCALE,0,0);
- const W=cv.width/(dpr*SCALE),H=cv.height/(dpr*SCALE);
- ctx.fillStyle='#0b0d12';
- ctx.fillRect(0,0,W,H);
- const tiles=[];
- for(let y=0;y<MH;y++)for(let x=0;x<MW;x++)tiles.push({x,y});
- tiles.sort((a,b)=>(a.x+a.y)-(b.x+b.y)||hAt(a.x,a.y)-hAt(b.x,b.y));
- for(const t of tiles) drawTile(t.x,t.y);
- if(B.cur) drawDiamond(B.cur.x,B.cur.y,'rgba(255,209,102,.18)','rgba(255,209,102,.8)');
- for(const p of B.moveTiles) drawDiamond(p.x,p.y,'rgba(78,161,255,.25)','rgba(78,161,255,.7)');
- for(const p of B.tgtTiles) drawDiamond(p.x,p.y,'rgba(255,92,92,.25)','rgba(255,92,92,.7)');
- const us=B.units.filter(u=>u.alive).sort((a,b)=>(a.x+a.y)-(b.x+b.y));
- for(const u of us) drawUnit(u);
- ctx.setTransform(1,0,0,1,0,0);
-}
-
-function screenToTile(mx,my){
- const rx=mx/SCALE,ry=my/SCALE;
- for(let y=MH-1;y>=0;y--)for(let x=MW-1;x>=0;x--){
-  const h=hAt(x,y);
-  const p=tilePos(x,y,h);
-  const cx=p.sx+OX,cy=p.sy+OY;
-  if(Math.abs(rx-cx)/32+Math.abs(ry-cy)/16<=1) return {x,y};
- }
- return null;
-}
-
-cv.addEventListener('click',e=>{
- const B=S.battle;
- if(!B||B.over) return;
- const u=B.cur;
- if(!u||u.team!=='player') return;
- const rect=cv.getBoundingClientRect();
- const mx=e.clientX-rect.left;
- const my=e.clientY-rect.top;
- const t=screenToTile(mx,my);
- if(!t) return;
- if(B.phase==='move'){
-  if(B.moveTiles.some(p=>p.x===t.x&&p.y===t.y)){
-   u.x=t.x;u.y=t.y;
-   B.phase='act';B.moveTiles=[];
-   draw();renderHud();
-  }
- } else if(B.phase==='target'){
-  if(B.tgtTiles.some(p=>p.x===t.x&&p.y===t.y)){
-   resolveAbility(u,B.selAbil,t);
-  }
- }
-});
-
-function renderHud(){
- const B=S.battle;
- if(!B){hudEl.innerHTML='';return;}
- const u=B.cur;
- if(!u){hudEl.innerHTML='';return;}
- let h=`<b>${u.name}</b> <span class="tag job">${JOB(u.job).n}</span>
-  <span class="small">HP ${u.hp}/${u.mhp} · MP ${u.mp}/${u.mmp} · ${B.phase}</span>`;
- if(u.team==='player'){
-  if(B.phase==='act'||B.phase==='target'){
-   for(const id of u.abil){
-    const a=ABIL(id);
-    h+=`<button class="btn sm ${B.selAbil===id?'sel':''}" ${u.mp<a.mp?'disabled':''} onclick="pickAbil('${id}')">${a.n}${a.mp?` (${a.mp})`:''}</button>`;
-   }
-   h+='<button class="btn sm" onclick="endTurn()">Wait</button>';
-  }
-  if(B.phase==='move'){
-   h+='<button class="btn sm" onclick="skipMove()">Stay</button>';
-  }
- }
- hudEl.innerHTML=h;
-}
-
-function renderBattleSide(){
- const B=S.battle;
- if(!B){sideEl.innerHTML='';return;}
- let h='<div class="card"><h3>Units</h3>';
- for(const u of B.units.filter(x=>x.alive)){
-  h+=`<div class="row" style="justify-content:space-between;margin-bottom:4px">
-   <span class="${u.team==='player'?'good':'bad'}">${u.name}</span>
-   <span class="small">Lv ${u.level} · ${JOB(u.job).n} · HP ${u.hp}/${u.mhp}</span>
-  </div>`;
- }
- h+='</div>';
- sideEl.innerHTML=h;
-}
-
-loadGame();
-fitCanvas();
-show('roster');
-</script>
-</body>
-</html>
+ hudEl.inn
